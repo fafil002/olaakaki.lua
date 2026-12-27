@@ -1,0 +1,265 @@
+local Players = game:GetService("Players")
+local TILE_NAME = "ColorTile"
+local PREVIEW_SECONDS = 8
+local COLORS = {
+	{ name = "ROT", color = Color3.fromRGB(255, 65, 85) },
+	{ name = "BLAU", color = Color3.fromRGB(65, 145, 255) },
+	{ name = "GRÜN", color = Color3.fromRGB(55, 220, 135) },
+	{ name = "GELB", color = Color3.fromRGB(255, 205, 55) },
+	{ name = "LILA", color = Color3.fromRGB(175, 95, 255) },
+	{ name = "ORANGE", color = Color3.fromRGB(255, 135, 50) },
+}
+local previousColorIndex = nil
+local playerGuis = {}
+local currentState = {
+	status = "NÄCHSTE FARBE",
+	colorName = "BEREIT",
+	color = Color3.fromRGB(130, 140, 165),
+	countdown = "--",
+	progress = 0,
+}
+local function chooseColor()
+	local index
+	repeat
+		index = math.random(1, #COLORS)
+	until index ~= previousColorIndex
+	previousColorIndex = index
+	return COLORS[index]
+end
+local function addCorner(object, radius)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, radius)
+	corner.Parent = object
+	return corner
+end
+local function addLabel(parent, name, text, position, size, font, textSize, color)
+	local label = Instance.new("TextLabel")
+	label.Name = name
+	label.Position = position
+	label.Size = size
+	label.BackgroundTransparency = 1
+	label.Text = text
+	label.TextColor3 = color
+	label.Font = font
+	label.TextSize = textSize
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.TextYAlignment = Enum.TextYAlignment.Center
+	label.Parent = parent
+	return label
+end
+local function createGui(player)
+	local playerGui = player:WaitForChild("PlayerGui")
+	local oldGui = playerGui:FindFirstChild("SABRNGColorPreview")
+	if oldGui then
+		oldGui:Destroy()
+	end
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "SABRNGColorPreview"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.DisplayOrder = 10
+	gui.Parent = playerGui
+	local shadow = Instance.new("Frame")
+	shadow.Name = "Shadow"
+	shadow.AnchorPoint = Vector2.new(0.5, 0)
+	shadow.Position = UDim2.new(0.5, 0, 0, 30)
+	shadow.Size = UDim2.new(0.9, 0, 0, 158)
+	shadow.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+	shadow.BackgroundTransparency = 0.5
+	shadow.BorderSizePixel = 0
+	shadow.Parent = gui
+	addCorner(shadow, 22)
+	local panel = Instance.new("Frame")
+	panel.Name = "Panel"
+	panel.AnchorPoint = Vector2.new(0.5, 0)
+	panel.Position = UDim2.new(0.5, 0, 0, 22)
+	panel.Size = UDim2.new(0.9, 0, 0, 158)
+	panel.BackgroundColor3 = Color3.fromRGB(25, 29, 45)
+	panel.BorderSizePixel = 0
+	panel.ClipsDescendants = true
+	panel.Parent = gui
+	addCorner(panel, 22)
+	local sizeConstraint = Instance.new("UISizeConstraint")
+	sizeConstraint.MinSize = Vector2.new(280, 158)
+	sizeConstraint.MaxSize = Vector2.new(420, 158)
+	sizeConstraint.Parent = panel
+	local gradient = Instance.new("UIGradient")
+	gradient.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(42, 48, 72)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(21, 24, 38)),
+	})
+	gradient.Rotation = 25
+	gradient.Parent = panel
+	local outline = Instance.new("UIStroke")
+	outline.Name = "Outline"
+	outline.Color = Color3.fromRGB(100, 115, 155)
+	outline.Thickness = 1.5
+	outline.Transparency = 0.2
+	outline.Parent = panel
+	local accent = Instance.new("Frame")
+	accent.Name = "Accent"
+	accent.Position = UDim2.new(0, 0, 0, 18)
+	accent.Size = UDim2.new(0, 5, 1, -36)
+	accent.BackgroundColor3 = currentState.color
+	accent.BorderSizePixel = 0
+	accent.Parent = panel
+	addCorner(accent, 5)
+	addLabel(
+		panel,
+		"GameTitle",
+		"SABRNG",
+		UDim2.new(0, 22, 0, 11),
+		UDim2.new(0, 100, 0, 25),
+		Enum.Font.GothamBlack,
+		19,
+		Color3.fromRGB(255, 255, 255)
+	)
+	addLabel(
+		panel,
+		"Subtitle",
+		"COLOR ROUND",
+		UDim2.new(0, 112, 0, 14),
+		UDim2.new(0, 110, 0, 20),
+		Enum.Font.GothamBold,
+		11,
+		Color3.fromRGB(165, 180, 210)
+	)
+	local statusPill = Instance.new("Frame")
+	statusPill.Name = "StatusPill"
+	statusPill.AnchorPoint = Vector2.new(1, 0)
+	statusPill.Position = UDim2.new(1, -48, 0, 13)
+	statusPill.Size = UDim2.new(0, 78, 0, 23)
+	statusPill.BackgroundColor3 = Color3.fromRGB(48, 57, 80)
+	statusPill.BorderSizePixel = 0
+	statusPill.Parent = panel
+	addCorner(statusPill, 12)
+	local status = Instance.new("TextLabel")
+	status.Name = "Status"
+	status.Size = UDim2.new(1, -8, 1, 0)
+	status.Position = UDim2.new(0, 4, 0, 0)
+	status.BackgroundTransparency = 1
+	status.Text = currentState.status
+	status.TextColor3 = Color3.fromRGB(220, 228, 245)
+	status.Font = Enum.Font.GothamBold
+	status.TextSize = 9
+	status.TextXAlignment = Enum.TextXAlignment.Center
+	status.Parent = statusPill
+	local swatch = Instance.new("Frame")
+	swatch.Name = "ColorSwatch"
+	swatch.AnchorPoint = Vector2.new(1, 0)
+	swatch.Position = UDim2.new(1, -15, 0, 12)
+	swatch.Size = UDim2.new(0, 25, 0, 25)
+	swatch.BackgroundColor3 = currentState.color
+	swatch.BorderSizePixel = 0
+	swatch.Parent = panel
+	addCorner(swatch, 13)
+	local swatchOutline = Instance.new("UIStroke")
+	swatchOutline.Color = Color3.fromRGB(255, 255, 255)
+	swatchOutline.Thickness = 2
+	swatchOutline.Parent = swatch
+	local colorName = addLabel(
+		panel,
+		"ColorName",
+		currentState.colorName,
+		UDim2.new(0, 22, 0, 52),
+		UDim2.new(0.65, 0, 0, 40),
+		Enum.Font.GothamBlack,
+		27,
+		currentState.color
+	)
+	local countdown = Instance.new("TextLabel")
+	countdown.Name = "Countdown"
+	countdown.Position = UDim2.new(1, -115, 0, 53)
+	countdown.Size = UDim2.new(0, 90, 0, 38)
+	countdown.BackgroundTransparency = 1
+	countdown.Text = currentState.countdown
+	countdown.TextColor3 = Color3.fromRGB(255, 255, 255)
+	countdown.Font = Enum.Font.GothamBlack
+	countdown.TextSize = 25
+	countdown.TextXAlignment = Enum.TextXAlignment.Center
+	countdown.Parent = panel
+	local barBackground = Instance.new("Frame")
+	barBackground.Name = "ProgressBackground"
+	barBackground.Position = UDim2.new(0, 22, 0, 115)
+	barBackground.Size = UDim2.new(1, -44, 0, 8)
+	barBackground.BackgroundColor3 = Color3.fromRGB(55, 62, 85)
+	barBackground.BorderSizePixel = 0
+	barBackground.Parent = panel
+	addCorner(barBackground, 5)
+	local bar = Instance.new("Frame")
+	bar.Name = "ProgressBar"
+	bar.Size = UDim2.new(0, 0, 1, 0)
+	bar.BackgroundColor3 = currentState.color
+	bar.BorderSizePixel = 0
+	bar.Parent = barBackground
+	addCorner(bar, 5)
+	playerGuis[player] = {
+		gui = gui,
+		status = status,
+		colorName = colorName,
+		countdown = countdown,
+		bar = bar,
+		accent = accent,
+		swatch = swatch,
+	}
+end
+local function updatePlayer(player)
+	local elements = playerGuis[player]
+	if not elements then
+		return
+	end
+	elements.status.Text = currentState.status
+	elements.colorName.Text = currentState.colorName
+	elements.colorName.TextColor3 = currentState.color
+	elements.countdown.Text = currentState.countdown
+	elements.bar.Size = UDim2.new(currentState.progress, 0, 1, 0)
+	elements.bar.BackgroundColor3 = currentState.color
+	elements.accent.BackgroundColor3 = currentState.color
+	elements.swatch.BackgroundColor3 = currentState.color
+end
+local function updateAllPlayers()
+	for _, player in ipairs(Players:GetPlayers()) do
+		updatePlayer(player)
+	end
+end
+local function changeColorTiles(color)
+	for _, object in ipairs(workspace:GetDescendants()) do
+		if object:IsA("BasePart") and object.Name == TILE_NAME then
+			object.Color = color
+		end
+	end
+end
+local function setupPlayer(player)
+	task.spawn(function()
+		createGui(player)
+		updatePlayer(player)
+	end)
+end
+Players.PlayerAdded:Connect(setupPlayer)
+Players.PlayerRemoving:Connect(function(player)
+	playerGuis[player] = nil
+end)
+for _, player in ipairs(Players:GetPlayers()) do
+	setupPlayer(player)
+end
+while true do
+	local nextColor = chooseColor()
+	for secondsLeft = PREVIEW_SECONDS, 1, -1 do
+		currentState.status = "VORSCHAU"
+		currentState.colorName = nextColor.name
+		currentState.color = nextColor.color
+		currentState.countdown = secondsLeft .. "s"
+		currentState.progress =
+			(PREVIEW_SECONDS - secondsLeft + 1) / PREVIEW_SECONDS
+		updateAllPlayers()
+		task.wait(1)
+	end
+	changeColorTiles(nextColor.color)
+	currentState.status = "JETZT AKTIV"
+	currentState.colorName = nextColor.name
+	currentState.color = nextColor.color
+	currentState.countdown = "GO!"
+	currentState.progress = 1
+	updateAllPlayers()
+	task.wait(1)
+end
